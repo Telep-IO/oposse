@@ -2,7 +2,7 @@
 
 **All your personal assistants behind one icon in the [Omarchy](https://omarchy.org) bar:** Muse, ChatGPT Dots and your Grok Bot roster.
 
-- Beside the icon, a short ranked row of faces (three at most): whoever has asked you something and is waiting on the answer, then whoever answered most recently that you have not read, then your pinned assistant (Muse or Dots by default) if a spot is left. A quiet day is just the pin; a change in the row means something happened. The pinned one is tagged `📌 in bar` in the list; hover another and click `pin` to move it; the `bar:` toggle in the panel header switches between "who's waiting" and "pinned only".
+- Beside the icon, a short ranked row of faces (three by default): whoever has asked you something and is waiting on the answer, then whoever answered most recently that you have not read, then your pinned assistants (Muse or Dots by default), which always keep their spots. A quiet day is just the pins; a change in the row means something happened. Click a face to open its chat. Pinned ones are tagged `📌 in bar` in the list; hover a row and click `pin` or `unpin`; the `bar:` toggle in the panel header switches between "who's waiting" and "pinned only".
 - Click the icon for the list of every assistant. Click one and the list turns into its chat, in place.
 - Click anywhere off the chat to tuck it away. The tabs under it: `‹ all` (back to the list), `pop out` (a normal tiled window), `✕ close` (quit it).
 - Hover a row for pop out / close on that assistant; `✕ close all` in the list header closes every one.
@@ -46,6 +46,8 @@ turns that off (see Settings); run it by hand any time with
 - A Chromium-based default browser (Brave, Chromium, Chrome, Vivaldi, Edge) for
   the Muse and Dots web apps. Omarchy's default, Brave, is fine.
 - `jq`, `python3`: both ship with Omarchy.
+- `grim`, `imagemagick`, `tesseract` (+ `tesseract-data-eng`): only for jumping
+  straight to one Grok bot; without them the app opens and you pick in there.
 - Grok Bot: the `grok-bot` package from the Omarchy repo (installed for you),
   or the AppImage in `~/Applications/grok-bot` or `~/.local/bin/grok-bot`.
 - Accounts: Grok Bot (grok.com), Muse (muse.ai) and ChatGPT with a dot, for
@@ -60,11 +62,11 @@ working setup. Three things are worth a look:
 ```sh
 omarchy bar set telep.posse dotsName Sam                   # your dot's name, if it has not been learned yet
 omarchy bar set telep.posse dotsUrl https://chatgpt.com/dots/<id>   # open your dot directly, not the Dots home
-omarchy bar set telep.posse barPin web:dots                # which face sits in the bar when nothing is happening
+omarchy bar set telep.posse barPin web:dots                # faces always in the bar, comma-separated ids
 ```
 
 The dot's name arrives with its first notification; set it if you do not want
-to wait. The pin can also be set from the panel: hover a row, click `pin`.
+to wait. Pins can also be set from the panel: hover a row, click `pin` or `unpin`.
 
 ### Updating
 
@@ -119,6 +121,8 @@ Check: `python3 tests/state-perms.py` (exit 0 = pass).
 
 ```sh
 omarchy bar set telep.posse services dots,grok        # which assistants to list
+omarchy bar set telep.posse hideBots "Foody,Reach Content"   # names or ids to leave out
+omarchy bar set telep.posse folders grok              # fold these services into one row (default grok; empty = none)
 omarchy bar set telep.posse dotsUrl https://chatgpt.com/dots/<id>
 omarchy bar set telep.posse dotsName Sam                  # names: found automatically, this overrides
 omarchy bar set telep.posse museName Felipe
@@ -126,7 +130,7 @@ omarchy bar set telep.posse dotsAvatar ~/Pictures/dot.png
 omarchy bar set telep.posse museAvatar ~/Pictures/muse.png
 omarchy bar set telep.posse autoSetup false               # no setup run on shell start
 omarchy bar set telep.posse barMax 5                    # faces beside the icon, 1-6
-omarchy bar set telep.posse barFollow false             # bar always shows the pinned assistant alone
+omarchy bar set telep.posse barFollow false             # bar always shows the pinned assistants alone
 omarchy bar set telep.posse width 560                 # dropdown px, 360-1200
 omarchy bar set telep.posse heightPercent 70          # dropdown % of screen, 30-90
 ```

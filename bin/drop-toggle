@@ -3,6 +3,7 @@
 # drop-toggle hide                                              tuck away whatever is down
 # drop-toggle popout <service> [url]                            into a normal tiled window
 # drop-toggle close <service|all>
+# drop-toggle select <bot name>                                 switch Grok Bot to that bot
 # drop-toggle prelaunch <service> [url]                         start it hidden, ready to drop
 # drop-toggle reveal <service>                                  bring a hidden one onto the screen, tiled
 # drop-toggle park <service>                                    hidden but mapped (floating, far offscreen)
@@ -140,5 +141,45 @@ case $1 in
       [[ -n $addr ]] && dsp "hl.dsp.window.close({ window = \"address:$addr\" })"
     done
     ;;
-  *) sed -n '2,9p' "$0" >&2; exit 2 ;;
+  # Grok Bot has no deep link to one bot, so drive its Ctrl+K "Jump to"
+  # palette: type the name, Enter on the top match. Keys go to the window by
+  # address (send_shortcut), not to whatever has focus. Escape is never sent:
+  # with the palette closed it hides the app.
+  select)
+    service grok
+    addr=$(win_of | jq -r '.address // empty'); [[ -n $addr ]] || exit 1
+    # The name up to its first symbol ("Foreman · Board keeper" -> "foreman").
+    name=$(sed 's/[^A-Za-z0-9 ].*//; s/ *$//' <<<"$2" | tr 'A-Z' 'a-z')
+    [[ -n $name ]] || exit 1
+    shortcut() { echo "dispatch hl.dsp.send_shortcut({ mods = \"$1\", key = \"$2\", window = \"address:$addr\" })"; }
+    toggle() { hyprctl dispatch "$(shortcut CTRL k | cut -d' ' -f2-)" >/dev/null; }
+    # The palette's tab row ("All Messages Bots Groups …"), read off the band
+    # of the window it sits in (~0.2s; the whole window took 2.4s). Only type
+    # once it is there: otherwise the keys land in the chat box and Enter
+    # sends them.
+    # ponytail: OCR as the check, read the app's DOM if it ever exposes one
+    palette() {
+      grim -g "$(hyprctl clients -j | jq -r --arg a "$addr" '.[]|select(.address==$a)|"\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"')" - |
+        magick - -gravity north -crop 100%x35%+0+15% +repage -colorspace gray -negate png:- |
+        OMP_THREAD_LIMIT=1 tesseract - - --psm 6 2>/dev/null | grep -q 'Messages.*Bots.*Groups'
+    }
+    # Poll rather than wait a fixed time; the panel may still be fading off
+    # the window for the first look or two.
+    wait_palette() { for _ in 1 2 3 4 5 6; do palette && return; sleep 0.05; done; return 1; }
+    toggle
+    if ! wait_palette; then
+      toggle # it was already open, and that closed it
+      wait_palette || { echo "drop-toggle: Grok Bot palette did not open" >&2; exit 1; }
+    fi
+    # One batch: select whatever the search box held, type over it.
+    batch=$(shortcut CTRL a)
+    for ((i = 0; i < ${#name}; i++)); do
+      c=${name:i:1}
+      batch+=" ; $(shortcut "" "$([[ $c == " " ]] && echo space || echo "$c")")"
+    done
+    hyprctl --batch "$batch" >/dev/null
+    sleep 0.15 # let the list filter before Enter takes the top match
+    hyprctl --batch "$(shortcut "" Return)" >/dev/null
+    ;;
+  *) sed -n '2,10p' "$0" >&2; exit 2 ;;
 esac

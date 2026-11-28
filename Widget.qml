@@ -82,9 +82,28 @@ Panel {
   property int cursor: 0
   property double nowMs: Date.now()
 
-  readonly property var counts: snap && snap.counts ? snap.counts : ({})
+  // hideBots: names or ids to leave out, e.g. "Foody,Reach Content".
+  readonly property var hiddenBots: String(setting("hideBots", "")).toLowerCase().split(",")
+    .map(function(x) { return x.trim() }).filter(function(x) { return x !== "" })
   readonly property var bots: (snap && snap.bots ? snap.bots : [])
-    .filter(function(b) { return root.services.indexOf(b.service) >= 0 })
+    .filter(function(b) {
+      return root.services.indexOf(b.service) >= 0
+        && root.hiddenBots.indexOf(String(b.name).toLowerCase()) < 0
+        && root.hiddenBots.indexOf(String(b.id).toLowerCase()) < 0
+    })
+  // Counted here, over the bots actually shown: the watcher's own counts
+  // include hidden ones, which would light the bar for nobody you can see.
+  readonly property var counts: {
+    var c = { awaiting: 0, working: 0, unread: 0, unread_messages: 0, groups: 0 }
+    bots.forEach(function(b) {
+      if (b.awaiting) c.awaiting++
+      if (b.working) c.working++
+      if (b.unread > 0) c.unread++
+      c.unread_messages += b.unread || 0
+      if (b.is_group) c.groups++
+    })
+    return c
+  }
   readonly property var sections: snap && snap.sections ? snap.sections : []
   readonly property var app: snap && snap.app ? snap.app : ({})
   readonly property bool alarming: (counts.awaiting || 0) > 0
@@ -129,22 +148,87 @@ Panel {
   }
   function colorFor(b) { return b.hex ? b.hex : (b.color === "black" ? fg : dim) }
 
+  // folders: services whose bots collapse into one row (default grok, there
+  // are many). The folder row adds up its bots; click it to open or close.
+  // Inside, Grok Bot's own sidebar sections become subfolders. Bots pinned in
+  // the app (its top tile, e.g. Grok Bot itself) stay out, just above it.
+  readonly property var folders: String(setting("folders", "grok")).split(",")
+    .map(function(x) { return x.trim() })
+  property var openFolders: ({})
+  function toggleFolder(id) {
+    var o = Object.assign({}, openFolders)
+    o[id] = !o[id]
+    openFolders = o
+  }
+  function makeFolder(id, service, name, kids) {
+    var f = { id: id, folder: true, service: service, name: name, shape: "squircle", children: kids,
+      title: kids.length + " bots", subs: [], unread: 0, awaiting: false, working: false,
+      last_activity_ts: 0, last_text: "" }
+    kids.forEach(function(b) {
+      f.unread += b.unread || 0
+      f.awaiting = f.awaiting || !!b.awaiting
+      f.working = f.working || !!b.working
+      if ((b.last_activity_ts || 0) > f.last_activity_ts) {
+        f.last_activity_ts = b.last_activity_ts
+        f.last_text = b.name + ": " + (b.last_text || "")
+      }
+    })
+    return f
+  }
+  readonly property var items: {
+    var out = [], kids = ({})
+    for (var i = 0; i < bots.length; i++) {
+      var b = bots[i]
+      if (folders.indexOf(b.service) < 0) { out.push(b); continue }
+      if (!kids[b.service]) { kids[b.service] = []; out.push(b.service) }
+      kids[b.service].push(b)
+    }
+    return out.map(function(x) {
+      if (typeof x !== "string") return x
+      var f = makeFolder("folder:" + x, x, x === "grok" ? "Grok Bot" : x,
+                         kids[x].filter(function(b) { return !b.pinned }))
+      f.featured = kids[x].filter(function(b) { return b.pinned })
+      var byId = ({})
+      f.children.forEach(function(b) { byId[b.id] = b })
+      sections.forEach(function(sec) {
+        var in_ = (sec.bot_ids || []).filter(function(id) { return byId[id] })
+          .map(function(id) { return byId[id] })
+        if (sec.id !== "__web__" && in_.length > 0)
+          f.subs.push(makeFolder(f.id + ":" + sec.id, x, sec.id === "__loose__" ? "Unassigned" : sec.name, in_))
+      })
+      if (f.subs.length < 2) f.subs = []   // one section is no grouping at all
+      return f
+    })
+  }
+  function byRecency(list) {
+    return list.slice().sort(function(x, y) { return (y.last_activity_ts || 0) - (x.last_activity_ts || 0) })
+  }
+  // A folder row, then (if open) its subfolders, or its bots by recency.
+  function pushItem(out, b, depth) {
+    depth = depth || 0
+    if (b.featured) b.featured.forEach(function(c) { out.push({ kind: "bot", bot: c, depth: depth }) })
+    out.push({ kind: "bot", bot: b, depth: depth })
+    if (!b.folder || !openFolders[b.id]) return
+    if (b.subs.length > 0) b.subs.forEach(function(sub) { pushItem(out, sub, depth + 1) })
+    else byRecency(b.children).forEach(function(c) { out.push({ kind: "bot", bot: c, depth: depth + 1 }) })
+  }
+
   // Rows the cursor can land on, rebuilt whenever the view changes.
   readonly property var rows: {
     var out = []
     if (!snap) return out
     if (ordering === "attention") {
       var wants = [], rest = []
-      for (var b = 0; b < bots.length; b++) {
-        var bot = bots[b]
+      for (var b = 0; b < items.length; b++) {
+        var bot = items[b]
         ;(bot.awaiting || bot.unread > 0 ? wants : rest).push(bot)
       }
       // Waiting longest first: the one that has been ignored most deserves the top.
       wants.sort(function(x, y) { return (x.last_activity_ts || 0) - (y.last_activity_ts || 0) })
       rest.sort(function(x, y) { return (y.last_activity_ts || 0) - (x.last_activity_ts || 0) })
-      for (var w = 0; w < wants.length; w++) out.push({ kind: "bot", bot: wants[w] })
+      for (var w = 0; w < wants.length; w++) pushItem(out, wants[w])
       if (wants.length > 0 && rest.length > 0) out.push({ kind: "rule" })
-      for (var r2 = 0; r2 < rest.length; r2++) out.push({ kind: "bot", bot: rest[r2] })
+      for (var r2 = 0; r2 < rest.length; r2++) pushItem(out, rest[r2])
       return out
     }
     if (ordering === "channels" && sections.length > 0) {
@@ -157,10 +241,10 @@ Panel {
         for (var k = 0; k < ids.length; k++) if (byId[ids[k]]) out.push({ kind: "bot", bot: byId[ids[k]] })
       }
     } else {
-      var sorted = bots.slice().sort(function(a, b) {
+      var sorted = items.slice().sort(function(a, b) {
         return (b.last_activity_ts || 0) - (a.last_activity_ts || 0)
       })
-      for (var j = 0; j < sorted.length; j++) out.push({ kind: "bot", bot: sorted[j] })
+      for (var j = 0; j < sorted.length; j++) pushItem(out, sorted[j])
     }
     return out
   }
@@ -263,7 +347,8 @@ Panel {
   // Drop an assistant's chat down in place of the panel: the panel card is
   // sized like the chat, bin/drop-toggle puts the window at exactly the card's
   // rectangle, then the panel fades off it. Grok Bot has no deep link to a
-  // single bot, so any Grok row drops the app and you pick in there.
+  // single bot, so a Grok row drops the app and then switches it to that bot
+  // (drop-toggle select).
   readonly property string toggleBin: Qt.resolvedUrl("bin/drop-toggle").toString().replace(/^file:\/\//, "")
   readonly property var screen: QsWindow.window ? QsWindow.window.screen : null
   readonly property int dropHeight: Math.round((screen ? screen.height : 1200) * Number(setting("heightPercent", 60)) / 100)
@@ -282,6 +367,7 @@ Panel {
     dropRect = Qt.rect(panel.cardOrigin.x, panel.cardOrigin.y, panel.contentWidth,
                        Math.min(root.dropHeight, panel.availableCardHeight))
     showProc.svc = b.service
+    showProc.botName = b.service === "grok" ? b.name : ""
     showProc.command = [toggleBin, "show", b.service, screen.name, String(Math.round(dropRect.x)),
                         String(Math.round(dropRect.y)), String(dropRect.width), String(dropRect.height),
                         String(setting(b.service + "Url", ""))]
@@ -289,8 +375,9 @@ Panel {
   }
   function openCursor() {
     var r = rows[cursor]
-    if (r && r.kind === "bot") openBot(r.bot)
+    if (r && r.kind === "bot") activate(r.bot)
   }
+  function activate(b) { if (b.folder) toggleFolder(b.id); else openBot(b) }
   // Click off, "‹ all", or the icon: the chat goes back into hiding.
   function dismiss(backToList) {
     if (dropped === "") return
@@ -307,6 +394,7 @@ Panel {
   Process {
     id: showProc
     property string svc: ""
+    property string botName: ""   // Grok Bot: switch the app to this bot once shown
     property string addr: ""
     onStarted: addr = ""
     // "address width height": the chat may be bigger than asked (an app's
@@ -322,6 +410,7 @@ Panel {
         root.dropped = svc
       }
       root.close()
+      if (code === 0 && botName !== "") Quickshell.execDetached([root.toggleBin, "select", botName])
     }
   }
 
@@ -518,25 +607,36 @@ Panel {
   readonly property bool barFollow: String(setting("barFollow", "true")) !== "false"
   readonly property int barMax: Math.max(1, Math.min(6, Number(setting("barMax", 3)) || 3))
   readonly property var needing: wanting.filter(function(b) { return b.awaiting })
-  readonly property var pinnedBot: {
-    var id = String(setting("barPin", ""))
-    return bots.filter(function(b) { return b.id === id })[0]
-      || bots.filter(function(b) { return b.service !== "grok" })[0] || null
+  // barPin: comma-separated ids, each always in the bar, one click to its chat.
+  readonly property var pinIds: String(setting("barPin", "")).split(",")
+    .map(function(x) { return x.trim() }).filter(function(x) { return x !== "" })
+  readonly property var pinnedBots: {
+    var out = bots.filter(function(b) { return root.pinIds.indexOf(b.id) >= 0 })
+    if (out.length > 0 || pinIds.length > 0) return out
+    var web = bots.filter(function(b) { return b.service !== "grok" })[0]
+    return web ? [web] : []
   }
+  // Pins keep their spots; whoever wants you fills the rest, up to barMax.
   readonly property var barAvatars: {
     if (!snap || vertical || barMetric !== "avatars") return []
-    if (!barFollow) return pinnedBot ? [pinnedBot] : []
+    if (!barFollow) return pinnedBots
     var out = [], seen = ({})
-    var take = function(b) { if (b && !seen[b.id] && out.length < barMax) { seen[b.id] = true; out.push(b) } }
+    pinnedBots.forEach(function(b) { seen[b.id] = true })
+    var room = Math.max(0, barMax - pinnedBots.length)
+    var take = function(b) { if (b && !seen[b.id] && out.length < room) { seen[b.id] = true; out.push(b) } }
     needing.forEach(take)
     bots.filter(function(b) { return !b.awaiting && b.unread > 0 })
       .sort(function(x, y) { return (y.last_activity_ts || 0) - (x.last_activity_ts || 0) })
       .forEach(take)
-    take(pinnedBot)
-    return out
+    return out.concat(pinnedBots)
   }
-  function isPinned(b) { return !!(b && pinnedBot && pinnedBot.id === b.id) }
-  function pinBot(b) { Quickshell.execDetached(["omarchy", "bar", "set", "telep.posse", "barPin", b.id]) }
+  function isPinned(b) { return !!(b && pinnedBots.some(function(p) { return p.id === b.id })) }
+  function pinBot(b) {
+    // From the setting when there is one: a pin whose bot is away keeps its spot.
+    var ids = pinIds.length > 0 ? pinIds : pinnedBots.map(function(p) { return p.id })
+    ids = ids.indexOf(b.id) >= 0 ? ids.filter(function(id) { return id !== b.id }) : ids.concat([b.id])
+    Quickshell.execDetached(["omarchy", "bar", "set", "telep.posse", "barPin", ids.join(",")])
+  }
   function toggleFollow() {
     Quickshell.execDetached(["omarchy", "bar", "set", "telep.posse", "barFollow", barFollow ? "false" : "true"])
   }
@@ -654,7 +754,13 @@ Panel {
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-    onClicked: function(mouse) { root.barPressed(mouse.button) }
+    // A face in the bar opens its own chat; the rest of the row is the icon.
+    onClicked: function(mouse) {
+      var p = mapToItem(avatars, mouse.x, mouse.y)
+      var face = avatars.visible ? avatars.childAt(p.x, p.y) : null
+      if (face && face.modelData && mouse.button === Qt.LeftButton) root.openBot(face.modelData)
+      else root.barPressed(mouse.button)
+    }
     onEntered: {
       if (root.bar) root.bar.showTooltip(row, root.barTooltip)
       root.barGreetSeed += 1
@@ -876,13 +982,34 @@ Panel {
                 Row {
                   anchors.verticalCenter: parent.verticalCenter
                   anchors.left: parent.left
-                  anchors.leftMargin: Style.space(8)
+                  anchors.leftMargin: Style.space(8 + 16 * (modelData.depth || 0))
                   anchors.right: parent.right
                   anchors.rightMargin: Style.space(8)
                   spacing: Style.space(9)
 
+                  // A folder row: a folder that opens and closes with it.
+                  Text {
+                    visible: modelData.kind === "bot" && !!modelData.bot.folder
+                    readonly property bool isOpen: visible && !!root.openFolders[modelData.bot.id]
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Style.space(28)
+                    horizontalAlignment: Text.AlignHCenter
+                    text: isOpen ? "\u{f0770}" : "\u{f024b}"
+                    color: modelData.kind === "bot" && modelData.bot.unread > 0 ? root.accent : root.fg
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.space(24)
+                    onIsOpenChanged: if (visible) folderPop.restart()
+                    SequentialAnimation on scale {
+                      id: folderPop
+                      running: false
+                      NumberAnimation { to: 1.18; duration: 90; easing.type: Easing.OutQuad }
+                      NumberAnimation { to: 1.0; duration: 160; easing.type: Easing.OutBack }
+                    }
+                  }
+
                   Avatar {
                     id: rowAvatar
+                    visible: !(modelData.kind === "bot" && modelData.bot.folder)
                     anchors.verticalCenter: parent.verticalCenter
                     width: Style.space(28)
                     height: Style.space(28)
@@ -1013,7 +1140,7 @@ Panel {
                     keyCatcher.pointerAt(e.x, e.y)
                   }
                   onExited: keyCatcher.pointerGone()
-                  onClicked: root.openBot(modelData.bot)
+                  onClicked: root.activate(modelData.bot)
                   // Hover goes to the topmost item, so a row would otherwise
                   // starve the panel-wide tracker and the eyes would freeze
                   // exactly when you are looking at them.
@@ -1031,7 +1158,7 @@ Panel {
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: Style.space(10)
                   Repeater {
-                    model: rowItem.modelData.kind !== "bot" ? [] : (root.isPinned(rowItem.modelData.bot) ? [] : [["\u{f0403} pin", "pin"]])
+                    model: rowItem.modelData.kind !== "bot" ? [] : (rowItem.modelData.bot.folder ? [] : [[root.isPinned(rowItem.modelData.bot) ? "\u{f0403} unpin" : "\u{f0403} pin", "pin"]])
                            .concat([["\u{f03cb}", "popout"], ["✕", "close"]])
                     Text {
                       required property var modelData
