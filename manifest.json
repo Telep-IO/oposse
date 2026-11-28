@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "telep.posse",
   "name": "Oposse",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "telep",
   "license": "MIT AND Apache-2.0",
   "description": "Meta Muse, ChatGPT Dots and your Grok Bot roster behind one bar icon. Every AI assistant waiting on you shows its avatar beside it; pick one and its chat drops down from the bar.",
@@ -46,7 +46,9 @@
       "museName": "",
       "dotsName": "",
       "autoSetup": "true",
-      "barMax": 3
+      "barMax": 3,
+      "hideBots": "",
+      "folders": "grok"
     },
     "schema": [
       {
@@ -55,6 +57,20 @@
         "label": "Assistants to show",
         "defaultValue": "muse,dots,grok",
         "description": "Comma-separated: muse, dots, grok."
+      },
+      {
+        "key": "hideBots",
+        "type": "string",
+        "label": "Assistants to hide",
+        "defaultValue": "",
+        "description": "Comma-separated names or ids to leave out of the list and the bar, e.g. Foody,Reach Content."
+      },
+      {
+        "key": "folders",
+        "type": "string",
+        "label": "Fold into a folder",
+        "defaultValue": "grok",
+        "description": "Comma-separated services whose assistants collapse into one row: muse, dots, grok. Click the row to open it. Empty = no folders."
       },
       {
         "key": "dotsUrl",
@@ -177,9 +193,9 @@
       {
         "key": "barPin",
         "type": "string",
-        "label": "Pinned assistant",
+        "label": "Pinned assistants",
         "defaultValue": "",
-        "description": "Set with the pin button on a row in the panel. Empty = the first web assistant (Muse or Dots)."
+        "description": "Comma-separated ids, each always beside the icon; click a face to open its chat. Set with pin/unpin on a row in the panel. Empty = the first web assistant (Muse or Dots)."
       },
       {
         "key": "autoSetup",
