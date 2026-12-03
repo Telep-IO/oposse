@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "telep.posse",
   "name": "Oposse",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "telep",
   "license": "MIT AND Apache-2.0",
   "description": "Meta Muse, ChatGPT Dots and your Grok Bot roster behind one bar icon. Every AI assistant waiting on you shows its avatar beside it; pick one and its chat drops down from the bar.",
@@ -27,9 +27,11 @@
       "grokbot"
     ],
     "allowMultiple": false,
-    "defaultSection": "center",
+    "defaultSection": "centerEnd",
     "defaults": {
-      "services": "muse,dots,grok",
+      "showMuse": "true",
+      "showDots": "true",
+      "showGrok": "true",
       "dotsUrl": "",
       "museUrl": "",
       "dotsAvatar": "",
@@ -52,11 +54,25 @@
     },
     "schema": [
       {
-        "key": "services",
-        "type": "string",
-        "label": "Assistants to show",
-        "defaultValue": "muse,dots,grok",
-        "description": "Comma-separated: muse, dots, grok."
+        "key": "showMuse",
+        "type": "boolean",
+        "label": "Show Muse",
+        "defaultValue": "true",
+        "description": "Off: Muse leaves the list and the bar, and setup no longer opens it or asks you to sign in."
+      },
+      {
+        "key": "showDots",
+        "type": "boolean",
+        "label": "Show ChatGPT Dots",
+        "defaultValue": "true",
+        "description": "Off: Dots leaves the list and the bar, and setup no longer opens it or asks you to sign in."
+      },
+      {
+        "key": "showGrok",
+        "type": "boolean",
+        "label": "Show Grok Bot",
+        "defaultValue": "true",
+        "description": "Off: the Grok Bot roster leaves the list and the bar, and setup no longer installs or starts the app."
       },
       {
         "key": "hideBots",

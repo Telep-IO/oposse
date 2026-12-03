@@ -51,8 +51,8 @@ turns that off (see Settings); run it by hand any time with
 - Grok Bot: the `grok-bot` package from the Omarchy repo (installed for you),
   or the AppImage in `~/Applications/grok-bot` or `~/.local/bin/grok-bot`.
 - Accounts: Grok Bot (grok.com), Muse (muse.ai) and ChatGPT with a dot, for
-  whichever of the three you list in `services`. No Muse? `omarchy bar set
-  telep.posse services dots,grok`.
+  whichever of the three you leave switched on. No Muse? Turn off "Show Muse"
+  in the widget's settings, or `omarchy bar set telep.posse showMuse false`.
 
 ### Making it yours
 
@@ -120,7 +120,7 @@ Check: `python3 tests/state-perms.py` (exit 0 = pass).
 ## Settings
 
 ```sh
-omarchy bar set telep.posse services dots,grok        # which assistants to list
+omarchy bar set telep.posse showMuse false            # switch one assistant off: showMuse, showDots, showGrok
 omarchy bar set telep.posse hideBots "Foody,Reach Content"   # names or ids to leave out
 omarchy bar set telep.posse folders grok              # fold these services into one row (default grok; empty = none)
 omarchy bar set telep.posse dotsUrl https://chatgpt.com/dots/<id>

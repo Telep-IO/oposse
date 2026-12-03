@@ -5,6 +5,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Oposse: every personal assistant behind one bar icon. bin/drops-watch
@@ -61,23 +62,27 @@ Panel {
   }
 
   // ---------------------------------------------------------------- theme
-  readonly property color fg: bar ? bar.foreground : Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
-  readonly property color accent: Color.accent
+  readonly property color fg: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
+  readonly property color accent: Commons.Color.accent
   readonly property color dim: Qt.rgba(fg.r, fg.g, fg.b, 0.45)
   readonly property color faint: Qt.rgba(fg.r, fg.g, fg.b, 0.20)
   readonly property color divider: Qt.rgba(fg.r, fg.g, fg.b, 0.34)
   readonly property color hilite: Qt.rgba(fg.r, fg.g, fg.b, 0.09)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property color eyeInk: Color.background
+  readonly property color eyeInk: Commons.Color.background
 
   // ---------------------------------------------------------------- state
   property var liveSnap: null
   readonly property var snap: liveSnap
 
-  // Which assistants to list, e.g. "dots,grok" if you have no Muse.
+  // Which assistants to list: one switch each (showMuse, showDots, showGrok).
+  // The older comma-separated `services` setting still narrows the list if set.
   readonly property var services: String(setting("services", "muse,dots,grok")).split(",")
     .map(function(x) { return x.trim() })
+    .filter(function(x) {
+      return x !== "" && String(setting("show" + x.charAt(0).toUpperCase() + x.slice(1), "true")) !== "false"
+    })
   property bool scrub: false
   property int cursor: 0
   property double nowMs: Date.now()
@@ -463,14 +468,14 @@ Panel {
           width: tabText.implicitWidth + Style.space(16)
           height: tabText.implicitHeight + Style.space(8)
           radius: Style.space(6)
-          color: root.bar ? root.bar.background : Color.background
+          color: root.bar ? root.bar.background : Commons.Color.background
           border.width: 1
           border.color: Qt.darker(tabText.color, 2)
           Text {
             id: tabText
             anchors.centerIn: parent
             text: modelData[0]
-            color: root.bar ? root.bar.barForeground : Color.foreground
+            color: root.bar ? root.bar.barForeground : Commons.Color.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.body
           }
@@ -1122,7 +1127,7 @@ Panel {
                         id: unreadText
                         anchors.centerIn: parent
                         text: modelData.kind === "bot" ? String(modelData.bot.unread) : ""
-                        color: Color.background
+                        color: Commons.Color.background
                         font.family: root.fontFamily
                         font.pixelSize: Style.font.caption
                       }
@@ -1188,7 +1193,7 @@ Panel {
             visible: root.snap && root.bots.length === 0
             width: parent.width
             topPadding: Style.space(10)
-            text: "no assistants enabled; set services to muse,dots,grok"
+            text: "no assistants enabled; turn on Muse, Dots or Grok Bot in the widget settings"
             color: root.dim
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
