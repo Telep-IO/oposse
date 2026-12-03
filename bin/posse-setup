@@ -5,7 +5,7 @@
 #   posse-setup --auto   from the widget on every shell start: quiet, only
 #                        surfaces a window when something needs you
 #
-# What it does, per service in the `services` setting:
+# What it does, per service switched on (showMuse, showDots, showGrok):
 #   grok  install the grok-bot package if missing (a floating terminal runs
 #         `omarchy pkg add grok-bot`, so sudo can ask for a password), then
 #         start the app. Already signed in: it starts hidden, ready to drop
@@ -53,8 +53,11 @@ open_lock() {
 log() { (( auto )) && echo "posse-setup: $*" >&2 || echo "$*"; }
 
 # The widget's settings are its bar entry in shell.json.
-setting() { jq -r --arg k "$1" '[.bar.layout[][]?|select(.id=="telep.posse")][0][$k] // empty' \
+# tostring, because a switch may be stored as a real false, which `//` would drop.
+setting() { jq -r --arg k "$1" '[.bar.layout[][]?|select(.id=="telep.posse")][0][$k] | select(. != null) | tostring' \
   "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json" 2>/dev/null; }
+# showMuse / showDots / showGrok: on unless set to false.
+shown() { [[ $(setting "show${1^}") != false ]]; }
 
 grok_installed() { bash "$toggle" --grok-bin >/dev/null 2>&1; }
 grok_running() { hyprctl clients -j | jq -e '.[]|select(.initialClass|test("grok-bot"))' >/dev/null 2>&1; }
@@ -138,6 +141,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   services=${services//,/ }
 
   for svc in $services; do
+    shown "$svc" || { log "$svc is switched off; skipping"; continue; }
     case $svc in
       grok) setup_grok ;;
       muse|dots) setup_web "$svc" ;;
