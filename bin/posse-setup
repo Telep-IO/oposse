@@ -61,7 +61,7 @@ shown() { [[ $(setting "show${1^}") != false ]]; }
 
 grok_installed() { bash "$toggle" --grok-bin >/dev/null 2>&1; }
 grok_running() { hyprctl clients -j | jq -e '.[]|select(.initialClass|test("grok-bot"))' >/dev/null 2>&1; }
-grok_onboarded() { ls "$HOME/.config/Grok Bot/sand-client-persistence"/*.blob >/dev/null 2>&1; }
+grok_onboarded() { ls "$HOME/.config/Grok Bot/sand-client-persistence"/*blob >/dev/null 2>&1; }
 
 # The webapp's current window title; the sign-in pages give themselves away.
 web_title() { # $1 service

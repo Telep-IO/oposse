@@ -147,6 +147,8 @@ omarchy bar set telep.posse museEyes none                            # no live e
 
 Check the eye finder: `qml6 tests/eyes.qml` (exit 0 = pass).
 
+Check reading Grok Bot's state files: `python3 tests/grok-state.py` (exit 0 = pass).
+
 ## Adding an assistant
 
 1. `bin/drop-toggle`: one `case` line (window class + launch command).
