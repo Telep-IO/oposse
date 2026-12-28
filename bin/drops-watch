@@ -16,10 +16,11 @@
 # marks it waiting; focusing its window clears it.
 #
 # Grok Bot keeps its client state in ~/.config/Grok Bot/sand-client-persistence
-# as blobs whose filenames are base32 of the state key, rewritten whenever
-# something changes. Nothing here is a documented contract - the roster is at
-# schemaVersion 4 - so every field is read defensively and a shape we do not
-# recognise degrades to "no bots" rather than crashing the widget.
+# as blobs, rewritten whenever something changes: <base32 of the state key>.blob,
+# or in newer versions <opaque name>.kblob with the key on the first line.
+# Nothing here is a documented contract - the roster is at schemaVersion 4 - so
+# every field is read defensively and a shape we do not recognise degrades to
+# "no bots" rather than crashing the widget.
 import base64
 import glob
 import json
@@ -474,6 +475,15 @@ def default_shape(bot_id):
 
 def decode_key(path):
     name = os.path.basename(path)
+    # Newer Grok Bot (seen in 1.15.1): opaque filename, and the key is a JSON
+    # string on the first line with the usual document after it.
+    if name.endswith(".kblob"):
+        try:
+            with open(path, "rb") as f:
+                key = json.loads(f.readline())
+            return key if isinstance(key, str) else ""
+        except (OSError, ValueError):
+            return ""
     if not name.endswith(".blob"):
         return ""
     name = name[:-5]
@@ -483,16 +493,28 @@ def decode_key(path):
         return ""
 
 
+def read_blob(path):
+    with open(path, "rb") as f:
+        if path.endswith(".kblob"):
+            f.readline()
+        return json.load(f)
+
+
 def blobs():
     """key -> (path, mtime) for every persistence blob."""
     out = {}
     try:
         for entry in os.scandir(PERSIST):
-            if not entry.name.endswith(".blob"):
+            if not entry.name.endswith((".blob", ".kblob")):
                 continue
             key = decode_key(entry.path)
-            if key:
-                out[key] = (entry.path, entry.stat().st_mtime)
+            try:
+                mtime = entry.stat().st_mtime
+            except OSError:  # replaced since the scan; the next pass sees it
+                continue
+            # Mid-migration a key can exist in both formats; the newer one wins.
+            if key and (key not in out or mtime > out[key][1]):
+                out[key] = (entry.path, mtime)
     except OSError:
         pass
     return out
@@ -503,8 +525,7 @@ def load(index, suffix):
     for key, (path, _) in index.items():
         if key.endswith(suffix):
             try:
-                with open(path, "rb") as f:
-                    return json.load(f).get("value")
+                return read_blob(path).get("value")
             except (OSError, ValueError):
                 return None
     return None
@@ -530,8 +551,7 @@ def working_state(index, bot_id, now):
     cached = _transcripts.get(bot_id)
     if not cached or cached[0] != mtime:
         try:
-            with open(path, "rb") as f:
-                entries = json.load(f).get("value", {}).get("entries") or []
+            entries = read_blob(path).get("value", {}).get("entries") or []
         except (OSError, ValueError):
             entries = []
         last_user = 0.0
@@ -571,8 +591,7 @@ def avatars(index):
         return _avatars[1]
     out = {}
     try:
-        with open(path, "rb") as f:
-            entries = json.load(f).get("value", {}).get("entries") or []
+        entries = read_blob(path).get("value", {}).get("entries") or []
     except (OSError, ValueError):
         entries = []
     ensure_private_dir(CACHE)
